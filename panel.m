@@ -463,6 +463,15 @@ static NSArray *files(NSPasteboard *p) {
   return NO;
 }
 @end
+static id attribute(AXUIElementRef element, NSString *name) {
+  CFTypeRef value = NULL;
+  AXUIElementCopyAttributeValue(element, (__bridge CFStringRef)name, &value);
+  return CFBridgingRelease(value);
+}
+#import "MenuExtras.h"
+
+typedef NS_ENUM(NSUInteger, ShelfTab) { FilesTab, ClipsTab, IconsTab };
+
 @interface Shelf : Canvas <NSApplicationDelegate> {
   NSPanel *panel;
   NSStatusItem *status;
@@ -475,7 +484,8 @@ static NSArray *files(NSPasteboard *p) {
   NSPanel *guide;
   NSInteger guideStep;
   NSInteger change;
-  NSUInteger tab;
+  ShelfTab tab;
+  MenuExtraScan *scan;
   CGFloat top;
 }
 @end
@@ -807,7 +817,7 @@ static NSArray *files(NSPasteboard *p) {
       add(1, false, s.UTF8String);
   }
   [self pruneImages:NO];
-  if (tab)
+  if (tab == ClipsTab)
     [self refresh];
 }
 - (NSButton *)button:(NSString *)title in:(NSView *)v rect:(NSRect)r action:(SEL)action {
@@ -1032,11 +1042,6 @@ static NSArray *files(NSPasteboard *p) {
   ((HoverButton *)next).selectedTab = YES;
   [guide orderFrontRegardless];
 }
-static id attribute(AXUIElementRef element, NSString *name) {
-  CFTypeRef value = NULL;
-  AXUIElementCopyAttributeValue(element, (__bridge CFStringRef)name, &value);
-  return CFBridgingRelease(value);
-}
 static BOOL editable(AXUIElementRef field) {
   NSString *role = attribute(field, @"AXRole");
   if ([attribute(field, @"AXSubrole") isEqual:@"AXSecureTextField"] ||
@@ -1066,9 +1071,9 @@ static BOOL editable(AXUIElementRef field) {
   hint.stringValue = L(@"Скопировано", @"Copied");
   if (!AXIsProcessTrusted()) {
     hint.stringValue = @"";
-    NSButton *link = [self button:L(@"Универсальный доступ ↗", @"Accessibility ↗")
+    NSButton *link = [self button:L(@"Доступ ↗", @"Accessibility ↗")
                                in:self
-                             rect:NSMakeRect(184, top + 7, 208, 29)
+                             rect:NSMakeRect(272, top + 7, 120, 29)
                            action:@selector(access)];
     link.tag = 445;
     link.toolTip =
@@ -1096,7 +1101,77 @@ static BOOL editable(AXUIElementRef field) {
   }
   CFRelease(app);
 }
+- (void)openExtra:(MenuExtraButton *)button {
+  MenuExtra *extra = button.extra;
+  expanded = NO;
+  [self place];
+  [extra press];
+}
+- (void)showIcons {
+  NSRect viewport = NSMakeRect(14, top + 49, 454, 151);
+  if (!AXIsProcessTrusted()) {
+    [self button:L(@"Разрешить универсальный доступ ↗", @"Enable Accessibility ↗")
+              in:self rect:NSMakeRect(76, top + 104, 330, 36) action:@selector(openPrivacy)];
+    return;
+  }
+  NSButton *reload = [self button:@"" in:self rect:NSMakeRect(432, top + 6, 36, 32)
+                            action:@selector(refresh)];
+  reload.toolTip = L(@"Обновить значки", @"Refresh icons");
+  reload.image = [NSImage imageWithSystemSymbolName:@"arrow.clockwise"
+                          accessibilityDescription:reload.toolTip];
+  NSTextField *message = label(self, L(@"Ищем значки…", @"Finding icons…"),
+                               NSMakeRect(14, top + 114, 454, 22), 14);
+  message.alignment = NSTextAlignmentCenter;
+  // Accessibility uses global coordinates measured down from the primary display.
+  NSScreen *screen = panel.screen ?: NSScreen.mainScreen;
+  CGFloat left = NSIsEmptyRect(screen.auxiliaryTopRightArea) ? NSMidX(screen.frame)
+                                                            : NSMinX(screen.auxiliaryTopRightArea);
+  scan = [MenuExtraScan new];
+  scan.region = CGRectMake(left, NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(screen.frame),
+                           NSMaxX(screen.frame) - left, top);
+  scan.apps = NSWorkspace.sharedWorkspace.runningApplications;
+  __weak Shelf *owner = self;
+  scan.deliver = ^(NSArray<MenuExtra *> *items) {
+    if (!items.count) {
+      message.stringValue = L(@"Нет доступных значков", @"No accessible icons");
+      return;
+    }
+    [message removeFromSuperview];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:viewport];
+    scroll.drawsBackground = NO;
+    scroll.scrollerStyle = NSScrollerStyleOverlay;
+    scroll.hasVerticalScroller = YES;
+    Canvas *doc = [[Canvas alloc] initWithFrame:NSMakeRect(0, 0, 440, ((items.count+4)/5)*79-7)];
+    scroll.documentView = doc;
+    [owner addSubview:scroll];
+    NSUInteger i = 0;
+    for (MenuExtra *item in items) {
+      MenuExtraButton *button = [[MenuExtraButton alloc]
+          initWithFrame:NSMakeRect(6 + i%5*88, i/5*79, 82, 72)];
+      button.extra = item;
+      button.target = owner;
+      button.action = @selector(openExtra:);
+      button.bordered = NO;
+      button.wantsLayer = YES;
+      button.layer.cornerRadius = 12;
+      button.title = item.name;
+      button.toolTip = item.name;
+      button.font = [NSFont systemFontOfSize:11];
+      button.lineBreakMode = NSLineBreakByTruncatingTail;
+      NSImage *icon = [item.app.icon copy];
+      icon.size = NSMakeSize(34, 34);
+      button.image = icon;
+      button.imagePosition = NSImageAbove;
+      [doc addSubview:button];
+      i++;
+    }
+  };
+  NSOperationQueue *queue = [NSOperationQueue new];
+  [queue addOperation:scan];
+}
 - (void)refresh {
+  [scan cancel];
+  scan = nil;
   [self pruneImages:NO];
   if (!expanded)
     sessionImages = nil;
@@ -1133,8 +1208,9 @@ static BOOL editable(AXUIElementRef field) {
   Glaze *tint = [[Glaze alloc] initWithFrame:self.bounds];
   tint.alphaValue = clear ? .73 : .32;
   [self addSubview:tint];
-  for (int k = 0; k < 2; k++) {
-    NSButton *b = [self button:k ? L(@"Буфер", @"Clips") : L(@"Файлы", @"Files")
+  NSArray *titles = @[L(@"Файлы", @"Files"), L(@"Буфер", @"Clips"), L(@"Значки", @"Icons")];
+  for (NSUInteger k = 0; k < titles.count; k++) {
+    NSButton *b = [self button:titles[k]
                             in:self
                           rect:NSMakeRect(14 + 86 * k, top + 7, 82, 29)
                         action:@selector(selectTab:)];
@@ -1145,12 +1221,16 @@ static BOOL editable(AXUIElementRef field) {
     b.layer.backgroundColor = (tab == k ? NSColor.whiteColor : NSColor.clearColor).CGColor;
     b.contentTintColor = tab == k ? NSColor.blackColor : NSColor.whiteColor;
   }
+  if (tab == IconsTab) {
+    [self showIcons];
+    return;
+  }
   NSArray *fixedItems = tab ? textPins : pins;
   NSUInteger offset = fixedItems.count;
   NSUInteger n = count(tab) + offset;
   NSTextField *hint =
       label(self, [NSString stringWithFormat:@"%lu%@", (unsigned long)n, n > 10 ? @"  ↓" : @""],
-            NSMakeRect(186, top + 14, 206, 19), 12);
+            NSMakeRect(272, top + 14, 120, 19), 12);
   hint.alignment = NSTextAlignmentRight;
   hint.tag = 444;
   NSButton *all = [self button:@""
