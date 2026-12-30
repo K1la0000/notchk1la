@@ -23,7 +23,8 @@ The interface follows your preferred language on first launch. Use the tray icon
 
 | Action | Result |
 | --- | --- |
-| Hover over the notch | Open the Files and Clips panel |
+| Hover over the notch | Open Files, Clips and Icons |
+| Click an app icon in Icons | Open the corresponding menu to the right of the notch if macOS supports the action |
 | Drop a file | Keep a reference to the original |
 | Hover over a card | Read the full filename or scroll through the text |
 | Click a card | Copy it and send ⌘V if an editable field is detected |
@@ -32,7 +33,9 @@ The interface follows your preferred language on first launch. Use the tray icon
 | Click the pin beside the trash icon | Pin all files from the current tab to Files |
 | Click × or the trash icon | Remove one card or clear unpinned entries. Original files stay on disk |
 
-Each tab holds up to 50 temporary entries. Pins appear first. If you move an original file, add it again. Turn off **Open on hover** in the tray menu to open the shelf only by clicking or dragging files.
+Icons requires Accessibility permission. The tab lists items exposed by macOS on opening or refresh. Originals remain in the menu bar.
+
+Files and Clips each hold up to 50 temporary entries. Pins appear first. If you move an original file, add it again. Turn off **Open on hover** in the tray menu to open the shelf only by clicking or dragging files.
 
 ## Privacy
 

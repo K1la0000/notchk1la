@@ -6,6 +6,7 @@ fn main() {
         .unwrap()
         .success());
     println!("cargo:rerun-if-changed=panel.m");
+    println!("cargo:rerun-if-changed=MenuExtras.h");
     println!("cargo:rerun-if-changed=Preview.h");
     println!("cargo:rustc-link-arg={obj}");
     let rt = std::process::Command::new("clang")

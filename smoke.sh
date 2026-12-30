@@ -2,7 +2,7 @@
 set -eu
 export PATH="$HOME/.cargo/bin:$PATH"
 tmp=$(mktemp -d)
-cp -R src Cargo.* build.rs Preview.h panel.m "$tmp/"
+cp -R src Cargo.* build.rs Preview.h MenuExtras.h panel.m "$tmp/"
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 python3 - <<'PY'
@@ -53,6 +53,7 @@ s=open(p).read().replace('@interface KeyPanel','''@interface TestDrag:NSObject
  assert(NSMaxY(card.reader.documentVisibleRect)==NSHeight(hint.bounds));
  [card.reader.documentView scrollPoint:NSZeroPoint];assert(NSMinY(card.reader.documentVisibleRect)==0);
  [self refresh];assert(!card.bubble);
+ tab=IconsTab;[self refresh];assert(![self viewWithTag:444]);
  for(tab=0;tab<2;tab++){
  erase(tab,SIZE_MAX);
  for(int j=0;j<=11;j++){
